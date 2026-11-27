@@ -162,31 +162,28 @@
             note.content, note.category].filter(Boolean).join(' ').toLowerCase().includes(searchQuery);
         });
         tocContainer.innerHTML = '';
-        if (filtered.length === 0) {
-          notesContainer.innerHTML = `<div class="notes-empty-state">
-            <h3>${isNotePage ? 'Note not found' : allNotes.length ? 'No matching notes' : 'No notes yet'}</h3>
-            <p>${isNotePage ? 'This note may have been removed. Browse all notes to find another.' : allNotes.length ? 'Try another search.' : 'New notes will appear here, organized by category.'}</p>
-            ${isNotePage ? '<a href="notes.html">Browse all notes</a>' : ''}
-          </div>`;
-          return;
-        }
         if (!isNotePage) {
           const categories = [...new Set(filtered.map(note => note.category || 'Uncategorized'))]
             .sort((a, b) => a.localeCompare(b));
-          tocContainer.innerHTML = '<h3>Contents</h3><ul>' + categories.map((category, index) =>
-            `<li><a href="#category-${index}">${escapeHtml(category)}</a></li>`).join('') + '</ul>';
-          notesContainer.innerHTML = categories.map((category, index) => {
-            const notes = filtered.filter(note => (note.category || 'Uncategorized') === category)
-              .sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.title.localeCompare(b.title));
-            return `<section class="notes-category" id="category-${index}" aria-labelledby="category-title-${index}">
-              <h3 id="category-title-${index}">${escapeHtml(category)} <span>${notes.length}</span></h3>
-              <ol class="notes-chapter-list">${notes.map(note => `<li>
-                <div><a class="notes-chapter-title" href="note.html?id=${encodeURIComponent(note.id)}">${escapeHtml(note.title)}</a>
-                <p>${escapeHtml(note.summary || '')}</p></div>
-                <time>${escapeHtml(note.date || '')}</time>
-              </li>`).join('')}</ol>
-            </section>`;
-          }).join('');
+          tocContainer.innerHTML = '<h3>Table of contents</h3>' + (categories.length
+            ? '<ul class="notes-contents-categories">' + categories.map(category => {
+                const notes = filtered.filter(note => (note.category || 'Uncategorized') === category)
+                  .sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.title.localeCompare(b.title));
+                return `<li><h4>${escapeHtml(category)}</h4>
+                  <ol class="notes-contents-links">${notes.map(note =>
+                    `<li><a href="note.html?id=${encodeURIComponent(note.id)}">${escapeHtml(note.title)}</a></li>`
+                  ).join('')}</ol></li>`;
+              }).join('') + '</ul>'
+            : `<p>${allNotes.length ? 'No matching notes.' : 'No notes yet.'}</p>`);
+          notesContainer.innerHTML = '';
+          return;
+        }
+        if (filtered.length === 0) {
+          notesContainer.innerHTML = `<div class="notes-empty-state">
+            <h3>Note not found</h3>
+            <p>This note may have been removed.</p>
+            <a href="notes.html?v=contents-2">Browse all notes</a>
+          </div>`;
           return;
         }
         document.title = filtered[0].title + ' · Research Notes';
