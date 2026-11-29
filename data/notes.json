@@ -8,6 +8,6 @@
     "paperUrl": "https://arxiv.org/pdf/2611.32206",
     "category": "Papers",
     "summary": "VLA models often reach for an object’s training location after it has been moved indicating susceptibility to position perturbation. Authors identify this problem and propose a solution for the same.",
-    "content": "# Problem/Main issue addresses (What):\n\n# Why does the problem matter? (why):\n\n# What is the paper doing to overcome the problem (How):"
+    "content": "# Problem/Main issue addresses (What):\nVLA's take two shortcuts \n1. instruction shortcut: when input instruction is changed indicating picking up different objects etc, VLA's still try to pick up old object influenced by training instruction.\n2. Scene shortcut: when object location is changed in the scene, the VLA models still try to access training object location trajectory\n\n# Why does the problem matter? (why):\nThis is kindof underrated problem of VLA's. Highlighting some failure cases.\n\n# What is the paper doing to overcome the problem (How):\nIncrease grounding to object in the instruction."
   }
 ]
