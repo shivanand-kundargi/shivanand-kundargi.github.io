@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "id": "generalization-in-vlas-9fd3908b-7ee7-43c8-9aea-5b586740b2f5",
+    "title": "Generalization in VLA's",
+    "date": "2026-11-29",
+    "paper": "Seeing Is Not Reaching: Instruction Shortcuts Override Visual Grounding in Vision-Language-Action Models",
+    "venue": "",
+    "paperUrl": "https://arxiv.org/pdf/2611.32206",
+    "category": "Papers",
+    "summary": "VLA models often reach for an object’s training location after it has been moved indicating susceptibility to position perturbation.",
+    "content": "# Problem/Main issue addresses (What):\n\n# Why does the problem matter? (why):\n\n# What is the paper doing to overcome the problem (How):"
+  }
+]
