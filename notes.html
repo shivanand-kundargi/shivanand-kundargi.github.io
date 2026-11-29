@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=notes-contents-2">
+  <link rel="stylesheet" href="styles.css?v=notes-contents-3">
 
   <!-- KaTeX for LaTeX Math -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
@@ -57,7 +57,7 @@
         <ul class="nav-links" id="nav-links">
           <li><a href="index.html">Home</a></li>
           <li><a href="publications.html">Publications</a></li>
-          <li><a href="notes.html?v=contents-2" aria-current="page">Notes</a></li>
+          <li><a href="notes.html?v=contents-3" aria-current="page">Notes</a></li>
           <li><a href="contact.html">Contact</a></li>
         </ul>
         <div class="nav-controls">
@@ -127,9 +127,8 @@
         <div class="notes-header-row animate-in">
           <div>
             <div class="section-heading">
-              <h2>Research Notes & Concept Vault</h2>
+              <h2>Research Notes</h2>
             </div>
-            <p class="notes-subtitle">Living notes, paper breakdowns, and concept digests tracking what I read and learn in continual learning, interpretability, and machine learning.</p>
           </div>
 
           <!-- Author Action Bar -->
@@ -148,23 +147,11 @@
           </div>
         </div>
 
-        <!-- Search notes -->
-        <div class="notes-controls-box animate-in">
-          <div class="notes-search-wrap">
-            <svg class="notes-search-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input type="text" id="notes-search-input" placeholder="Search notes by concept, paper, keywords, or categories..." aria-label="Search notes">
-            <button type="button" id="notes-search-clear" class="notes-clear-btn" aria-label="Clear search" style="display: none;">&times;</button>
-          </div>
-
-
-        </div>
-
-        <!-- Notes Status Message (Loading / Empty) -->
-        <div id="notes-status" class="notes-status-message">Loading research notes...</div>
-
-        <!-- Category table of contents -->
-        <nav id="notes-toc" class="notes-toc" aria-label="Notes table of contents"><h3>Table of contents</h3></nav>
-        <div id="notes-container" class="notes-directory"></div>
+        <nav class="notes-toc" aria-labelledby="notes-toc-title">
+          <h3 id="notes-toc-title">Table of contents</h3>
+          <p id="notes-status" class="notes-status-message" role="status">Loading research notes…</p>
+          <div id="notes-toc"></div>
+        </nav>
 
       </div>
     </section>
@@ -299,6 +286,6 @@ $$\mathcal{L} = \mathcal{L}_{task} + \alpha \mathcal{D}(f_\theta, f_{\theta^*})$
   </footer>
 
   <script src="script.js"></script>
-  <script src="notes.js?v=contents-2"></script>
+  <script src="notes.js?v=contents-3"></script>
 </body>
 </html>

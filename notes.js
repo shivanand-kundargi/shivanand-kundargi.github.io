@@ -5,20 +5,20 @@
       const GITHUB_REPO_OWNER = 'shivanand-kundargi';
       const GITHUB_REPO_NAME = 'shivanand-kundargi.github.io';
       const NOTES_FILE_PATH = 'data/notes.json';
+      const NOTES_API_URL = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/contents/${NOTES_FILE_PATH}`;
+      const NOTES_INDEX_URL = 'notes.html?v=contents-3';
       const TOKEN_STORAGE_KEY = 'shivanand_gh_pat';
 
       let allNotes = [];
       const noteIdFromUrl = new URLSearchParams(window.location.search).get('id');
       const isNotePage = document.body.dataset.page === 'note';
-      let searchQuery = '';
+      let notesLoaded = false;
 
       // Elements
       const notesContainer = document.getElementById('notes-container');
       const notesStatus = document.getElementById('notes-status');
       const tocContainer = document.getElementById('notes-toc');
       const categoryOptions = document.getElementById('note-categories');
-      const searchInput = document.getElementById('notes-search-input');
-      const searchClear = document.getElementById('notes-search-clear');
 
       // Auth Elements
       const authTriggerBtn = document.getElementById('btn-auth-trigger');
@@ -69,7 +69,7 @@
           newNoteBtn.style.display = 'none';
           authLockBtn.style.display = 'none';
         }
-        renderNotes();
+        if (notesLoaded) renderNotes();
       }
 
       // ── Modal Helper ──────────────────────────────────────────
@@ -97,37 +97,63 @@
         });
       });
 
-      // ── Load Notes ────────────────────────────────────────────
-      async function loadNotes() {
-        try {
-          notesStatus.textContent = 'Loading research notes...';
-          notesStatus.style.display = 'block';
+      async function readRepositoryNotes(token) {
+        const response = await fetch(`${NOTES_API_URL}?ref=main`, {
+          cache: 'no-store',
+          headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+        });
+        if (!response.ok) throw new Error(`Could not read the latest notes from GitHub (${response.status}).`);
+        const file = await response.json();
+        const bytes = Uint8Array.from(atob(file.content.replace(/\s/g, '')), char => char.charCodeAt(0));
+        return { notes: JSON.parse(new TextDecoder().decode(bytes)), sha: file.sha };
+      }
 
-          // Add cache-busting timestamp so newly committed notes appear quickly
-          if (isNotePage && isAuthor()) {
-            // Read the committed version while GitHub Pages rebuilds.
-            const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/contents/${NOTES_FILE_PATH}?ref=main`, {
-              headers: { 'Authorization': `token ${getToken()}`, 'Accept': 'application/vnd.github.v3+json' }
-            });
-            if (res.ok) {
-              const file = await res.json();
-              allNotes = JSON.parse(decodeURIComponent(escape(atob(file.content.replace(/\n/g, '')))));
-            } else {
-              const publicRes = await fetch(`data/notes.json?_t=${Date.now()}`);
-              if (!publicRes.ok) throw new Error('Could not load notes data');
-              allNotes = await publicRes.json();
-            }
-          } else {
-            const res = await fetch(`data/notes.json?_t=${Date.now()}`);
-            if (!res.ok) throw new Error('Could not load notes data');
-            allNotes = await res.json();
-          }
+      async function commitNotes(token, notes, sha, message) {
+        const bytes = new TextEncoder().encode(JSON.stringify(notes, null, 2) + '\n');
+        const content = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
+        const response = await fetch(NOTES_API_URL, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `token ${token}`,
+            'Content-Type': 'application/json',
+            'Accept': 'application/vnd.github.v3+json'
+          },
+          body: JSON.stringify({ message, content, sha, branch: 'main' })
+        });
+        if (response.status === 409) {
+          throw new Error('The notes changed while you were working. Reload the page and try again.');
+        }
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new Error(error.message || `GitHub could not save the change (${response.status}).`);
+        }
+      }
+
+      async function readPublicNotes() {
+        const response = await fetch(`${NOTES_FILE_PATH}?_t=${Date.now()}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error('Could not load notes data.');
+        return response.json();
+      }
+
+      // Read from GitHub in Author Mode so changes appear before Pages rebuilds.
+      async function loadNotes() {
+        const token = getToken();
+        notesStatus.textContent = 'Loading…';
+        notesStatus.style.display = 'block';
+        try {
+          const notes = token
+            ? await readRepositoryNotes(token).then(file => file.notes).catch(readPublicNotes)
+            : await readPublicNotes();
+          if (token !== getToken()) return;
+          allNotes = notes;
+          notesLoaded = true;
           notesStatus.style.display = 'none';
           buildCategories();
           renderNotes();
         } catch (err) {
+          if (token !== getToken()) return;
           console.error(err);
-          notesStatus.innerHTML = 'Unable to load notes. If you just created this page, add your first note using <strong>Author Mode</strong> above.';
+          notesStatus.textContent = 'Unable to load notes. Try reloading the page.';
         }
       }
 
@@ -139,93 +165,81 @@
           `<option value="${escapeHtml(category)}"></option>`).join('');
       }
 
-      // ── Search & Filter ───────────────────────────────────────
-      searchInput.addEventListener('input', () => {
-        searchQuery = searchInput.value.trim().toLowerCase();
-        searchClear.style.display = searchQuery ? 'block' : 'none';
-        renderNotes();
-      });
-
-      searchClear.addEventListener('click', () => {
-        searchInput.value = '';
-        searchQuery = '';
-        searchClear.style.display = 'none';
-        renderNotes();
-        searchInput.focus();
-      });
-
-      // ── Render Notes ──────────────────────────────────────────
-      function renderNotes() {
-        const filtered = allNotes.filter(note => {
-          if (isNotePage) return note.id === noteIdFromUrl;
-          return !searchQuery || [note.title, note.paper, note.venue, note.summary,
-            note.content, note.category].filter(Boolean).join(' ').toLowerCase().includes(searchQuery);
-        });
-        tocContainer.innerHTML = '';
-        if (!isNotePage) {
-          const categories = [...new Set(filtered.map(note => note.category || 'Uncategorized'))]
-            .sort((a, b) => a.localeCompare(b));
-          tocContainer.innerHTML = '<h3>Table of contents</h3>' + (categories.length
-            ? '<ul class="notes-contents-categories">' + categories.map(category => {
-                const notes = filtered.filter(note => (note.category || 'Uncategorized') === category)
-                  .sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.title.localeCompare(b.title));
-                return `<li><h4>${escapeHtml(category)}</h4>
-                  <ol class="notes-contents-links">${notes.map(note =>
-                    `<li><a href="note.html?id=${encodeURIComponent(note.id)}">${escapeHtml(note.title)}</a></li>`
-                  ).join('')}</ol></li>`;
-              }).join('') + '</ul>'
-            : `<p>${allNotes.length ? 'No matching notes.' : 'No notes yet.'}</p>`);
-          notesContainer.innerHTML = '';
+      function renderIndex() {
+        if (allNotes.length === 0) {
+          tocContainer.innerHTML = '<p>No notes yet.</p>';
           return;
         }
-        if (filtered.length === 0) {
+        const categories = new Map();
+        for (const note of allNotes) {
+          const category = note.category || 'Uncategorized';
+          if (!categories.has(category)) categories.set(category, []);
+          categories.get(category).push(note);
+        }
+        const sections = [...categories.keys()].sort((a, b) => a.localeCompare(b));
+        tocContainer.innerHTML = `<ul class="notes-contents-categories">${sections.map(category => {
+          const notes = categories.get(category)
+            .sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.title.localeCompare(b.title));
+          const links = notes.map(note =>
+            `<li><a href="note.html?id=${encodeURIComponent(note.id)}">${escapeHtml(note.title)}</a></li>`
+          ).join('');
+          return `<li><h4>${escapeHtml(category)}</h4><ul class="notes-contents-links">${links}</ul></li>`;
+        }).join('')}</ul>`;
+      }
+
+      function renderNotes() {
+        if (!isNotePage) {
+          renderIndex();
+          return;
+        }
+        const note = allNotes.find(note => note.id === noteIdFromUrl);
+        if (!note) {
+          document.title = 'Note not found · Research Notes';
+          document.querySelector('.section-heading h2').textContent = 'Note not found';
+          document.querySelector('.notes-subtitle').textContent = '';
           notesContainer.innerHTML = `<div class="notes-empty-state">
-            <h3>Note not found</h3>
             <p>This note may have been removed.</p>
-            <a href="notes.html?v=contents-2">Browse all notes</a>
           </div>`;
           return;
         }
-        document.title = filtered[0].title + ' · Research Notes';
-        document.querySelector('.section-heading h2').textContent = filtered[0].title;
-        document.querySelector('.notes-subtitle').textContent = filtered[0].category || 'Uncategorized';
+        document.title = note.title + ' · Research Notes';
+        document.querySelector('.section-heading h2').textContent = note.title;
+        document.querySelector('.notes-subtitle').textContent = note.category || 'Uncategorized';
         const canonical = document.querySelector('link[rel="canonical"]');
-        canonical.href = 'https://shivanandkundargi.com/note.html?id=' + encodeURIComponent(filtered[0].id);
+        canonical.href = 'https://shivanandkundargi.com/note.html?id=' + encodeURIComponent(note.id);
         document.querySelector('meta[property="og:title"]').content = document.title;
         document.querySelector('meta[property="og:url"]').content = canonical.href;
-        document.querySelector('meta[name="description"]').content = filtered[0].summary || filtered[0].title;
+        document.querySelector('meta[name="description"]').content = note.summary || note.title;
 
         const authorMode = isAuthor();
-        notesContainer.innerHTML = filtered.map(note => {
-          const paperLink = note.paperUrl ? `<a href="${escapeHtml(note.paperUrl)}" class="note-paper-badge" target="_blank" rel="noopener noreferrer">📄 ${escapeHtml(note.paper || 'Paper')}</a>` : (note.paper ? `<span class="note-paper-badge">📄 ${escapeHtml(note.paper)}</span>` : '');
-          const venueHtml = note.venue ? `<span class="note-venue-badge">${escapeHtml(note.venue)}</span>` : '';
+        const paperLink = note.paperUrl ? `<a href="${escapeHtml(note.paperUrl)}" class="note-paper-badge" target="_blank" rel="noopener noreferrer">📄 ${escapeHtml(note.paper || 'Paper')}</a>` : (note.paper ? `<span class="note-paper-badge">📄 ${escapeHtml(note.paper)}</span>` : '');
+        const venueHtml = note.venue ? `<span class="note-venue-badge">${escapeHtml(note.venue)}</span>` : '';
 
-          const authorControls = authorMode ? `
-            <div class="note-author-actions">
-              <button type="button" class="btn-note-edit" data-edit-id="${escapeHtml(note.id)}" title="Edit Note">✏️ Edit</button>
-              <button type="button" class="btn-note-delete" data-delete-id="${escapeHtml(note.id)}" title="Delete Note">🗑️ Delete</button>
+        const authorControls = authorMode ? `
+          <div class="note-author-actions">
+            <button type="button" class="btn-note-edit" id="edit-note" title="Edit note">Edit note</button>
+            <button type="button" class="btn-note-delete" id="delete-note">Delete note</button>
+          </div>
+        ` : '';
+
+        notesContainer.innerHTML = `
+          <article class="note-card animate-in visible" id="${escapeHtml(note.id)}">
+            <div class="note-card-top">
+              <div class="note-meta-badges">
+                <span class="note-date">${escapeHtml(note.date || '')}</span>
+                ${venueHtml}
+                ${paperLink}
+              </div>
+              ${authorControls}
             </div>
-          ` : '';
 
-          return `
-            <article class="note-card animate-in visible" id="${escapeHtml(note.id)}">
-              <div class="note-card-top">
-                <div class="note-meta-badges">
-                  <span class="note-date">${escapeHtml(note.date || '')}</span>
-                  ${venueHtml}
-                  ${paperLink}
-                </div>
-                ${authorControls}
-              </div>
+            <p class="note-summary"><strong>Key Takeaway:</strong> ${escapeHtml(note.summary || '')}</p>
 
-              <p class="note-summary"><strong>Key Takeaway:</strong> ${escapeHtml(note.summary || '')}</p>
-
-              <div class="note-content-rendered" id="content-${escapeHtml(note.id)}">
-                ${renderMarkdown(note.content || '')}
-              </div>
-            </article>
-          `;
-        }).join('');
+            <div class="note-content-rendered" id="content-${escapeHtml(note.id)}">
+              ${renderMarkdown(note.content || '')}
+            </div>
+          </article>
+        `;
 
         // Apply KaTeX math rendering to all rendered note cards
         if (window.renderMathInElement) {
@@ -238,21 +252,11 @@
           });
         }
 
-        // Attach Edit / Delete Listeners
         if (authorMode) {
-          document.querySelectorAll('[data-edit-id]').forEach(btn => {
-            btn.addEventListener('click', () => {
-              const id = btn.getAttribute('data-edit-id');
-              openEditorForEdit(id);
-            });
-          });
-
-          document.querySelectorAll('[data-delete-id]').forEach(btn => {
-            btn.addEventListener('click', () => {
-              const id = btn.getAttribute('data-delete-id');
-              deleteNote(id);
-            });
-          });
+          const editButton = document.getElementById('edit-note');
+          const deleteButton = document.getElementById('delete-note');
+          editButton.addEventListener('click', () => openEditorForEdit(note.id));
+          deleteButton.addEventListener('click', () => deleteNote(note, editButton, deleteButton));
         }
       }
 
@@ -307,6 +311,7 @@
           localStorage.setItem(TOKEN_STORAGE_KEY, token);
           closeModal(authModal);
           updateAuthUI();
+          loadNotes();
         } catch (err) {
           authErrorMsg.textContent = err.message || 'Invalid token';
           authErrorMsg.style.display = 'block';
@@ -320,6 +325,7 @@
         if (confirm('Lock Author Mode? Your token will be cleared from this browser.')) {
           localStorage.removeItem(TOKEN_STORAGE_KEY);
           updateAuthUI();
+          loadNotes();
         }
       });
 
@@ -422,74 +428,18 @@
         setPublishing(true, 'Connecting to GitHub repository...');
 
         try {
-          // 1. Fetch existing data/notes.json file to retrieve SHA and latest content
-          const fileRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/contents/${NOTES_FILE_PATH}`, {
-            headers: {
-              'Authorization': `token ${token}`,
-              'Accept': 'application/vnd.github.v3+json'
-            }
-          });
-
-          let currentNotes = [];
-          let fileSha = null;
-
-          if (fileRes.ok) {
-            const fileData = await fileRes.json();
-            fileSha = fileData.sha;
-            // Decode base64 to utf-8
-            const rawContent = decodeURIComponent(escape(atob(fileData.content.replace(/\n/g, ''))));
-            currentNotes = JSON.parse(rawContent);
-          } else if (fileRes.status === 404) {
-            currentNotes = [];
-          } else {
-            throw new Error(`GitHub API error (${fileRes.status}): ${await fileRes.text()}`);
-          }
-
-          // 2. Insert or update the note
+          const { notes: currentNotes, sha } = await readRepositoryNotes(token);
           if (isEdit) {
-            const idx = currentNotes.findIndex(n => n.id === noteId);
-            if (idx >= 0) {
-              currentNotes[idx] = newNote;
-            } else {
-              currentNotes.unshift(newNote);
-            }
+            const index = currentNotes.findIndex(note => note.id === noteId);
+            if (index === -1) throw new Error('This note has been deleted.');
+            currentNotes[index] = newNote;
           } else {
             currentNotes.unshift(newNote);
           }
 
-          setPublishing(true, 'Committing note to main branch...');
-
-          // 3. Commit back to GitHub
-          const updatedJsonString = JSON.stringify(currentNotes, null, 2);
-          const encodedContent = btoa(unescape(encodeURIComponent(updatedJsonString)));
-
-          const commitMsg = isEdit ? `Update note: ${newNote.title}` : `Add note: ${newNote.title}`;
-
-          const putRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/contents/${NOTES_FILE_PATH}`, {
-            method: 'PUT',
-            headers: {
-              'Authorization': `token ${token}`,
-              'Content-Type': 'application/json',
-              'Accept': 'application/vnd.github.v3+json'
-            },
-            body: JSON.stringify({
-              message: commitMsg,
-              content: encodedContent,
-              sha: fileSha || undefined,
-              branch: 'main'
-            })
-          });
-
-          if (!putRes.ok) {
-            const errJson = await putRes.json();
-            throw new Error(errJson.message || 'Failed to commit note to GitHub');
-          }
-
-          // 4. Update local state immediately so author sees it instantly
-          allNotes = currentNotes;
-          buildCategories();
-          renderNotes();
-
+          setPublishing(true, 'Publishing note…');
+          const message = isEdit ? `Update note: ${newNote.title}` : `Add note: ${newNote.title}`;
+          await commitNotes(token, currentNotes, sha, message);
           publishStatusMsg.className = 'publish-status success';
           publishStatusMsg.textContent = '✨ Note committed successfully! GitHub Pages will build in ~1 minute.';
           publishStatusMsg.style.display = 'block';
@@ -510,68 +460,27 @@
       });
 
       // ── Delete Note ───────────────────────────────────────────
-      async function deleteNote(noteId) {
-        const note = allNotes.find(n => n.id === noteId);
-        if (!note) return;
-
-        if (!confirm(`Are you sure you want to delete note "${note.title}"? This will commit the removal to GitHub.`)) {
-          return;
-        }
-
+      async function deleteNote(note, editButton, deleteButton) {
         const token = getToken();
-        if (!token) {
-          alert('You must unlock Author Mode with your token first.');
-          return;
-        }
+        if (!token || deleteButton.disabled) return;
+        if (!confirm(`Delete “${note.title}” from Research Notes?`)) return;
+
+        editButton.disabled = true;
+        deleteButton.disabled = true;
+        notesStatus.textContent = 'Deleting note…';
+        notesStatus.style.display = 'block';
 
         try {
-          notesStatus.textContent = 'Deleting note and committing to GitHub...';
-          notesStatus.style.display = 'block';
-
-          const fileRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/contents/${NOTES_FILE_PATH}`, {
-            headers: {
-              'Authorization': `token ${token}`,
-              'Accept': 'application/vnd.github.v3+json'
-            }
-          });
-
-          if (!fileRes.ok) throw new Error('Could not fetch current repository data.');
-          const fileData = await fileRes.json();
-          const rawContent = decodeURIComponent(escape(atob(fileData.content.replace(/\n/g, ''))));
-          const currentNotes = JSON.parse(rawContent);
-
-          const updatedNotes = currentNotes.filter(n => n.id !== noteId);
-          const updatedJsonString = JSON.stringify(updatedNotes, null, 2);
-          const encodedContent = btoa(unescape(encodeURIComponent(updatedJsonString)));
-
-          const putRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/contents/${NOTES_FILE_PATH}`, {
-            method: 'PUT',
-            headers: {
-              'Authorization': `token ${token}`,
-              'Content-Type': 'application/json',
-              'Accept': 'application/vnd.github.v3+json'
-            },
-            body: JSON.stringify({
-              message: `Delete note: ${note.title}`,
-              content: encodedContent,
-              sha: fileData.sha,
-              branch: 'main'
-            })
-          });
-
-          if (!putRes.ok) throw new Error('Failed to commit deletion to GitHub.');
-
-          if (isNotePage) {
-            window.location.href = 'notes.html';
-            return;
+          const { notes, sha } = await readRepositoryNotes(token);
+          const remaining = notes.filter(item => item.id !== note.id);
+          if (remaining.length !== notes.length) {
+            await commitNotes(token, remaining, sha, `Delete note: ${note.title}`);
           }
-          allNotes = updatedNotes;
-          notesStatus.style.display = 'none';
-          buildCategories();
-          renderNotes();
+          window.location.replace(NOTES_INDEX_URL);
         } catch (err) {
-          alert('Error deleting note: ' + err.message);
-          notesStatus.style.display = 'none';
+          notesStatus.textContent = `Could not delete the note. ${err.message}`;
+          editButton.disabled = false;
+          deleteButton.disabled = false;
         }
       }
 
