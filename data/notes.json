@@ -7,7 +7,7 @@
     "venue": "",
     "paperUrl": "https://arxiv.org/pdf/2611.32206",
     "category": "Papers",
-    "summary": "VLA models often reach for an object’s training location after it has been moved indicating susceptibility to position perturbation.",
+    "summary": "VLA models often reach for an object’s training location after it has been moved indicating susceptibility to position perturbation. Authors identify this problem and propose a solution for the same.",
     "content": "# Problem/Main issue addresses (What):\n\n# Why does the problem matter? (why):\n\n# What is the paper doing to overcome the problem (How):"
   }
 ]
